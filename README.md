@@ -1,6 +1,6 @@
 # 💰 Controle Financeiro Pessoal
 
-## 👨‍💻 Desenvolvido por: Matheus Winter
+## 👨‍💻 Desenvolvido por: Lucas Silva Pacheco
 ## 📚 Disciplina: Desenvolvimento de Aplicações Mobile
 
 ## 📱 Sobre o Projeto
