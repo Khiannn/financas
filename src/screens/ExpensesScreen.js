@@ -20,12 +20,11 @@ export default function ExpensesScreen({ navigation }) {
   const [category, setCategory] = useState('');
   const [date, setDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [receipt, setReceipt] = useState(null);
+  const [comprovante, setComprovante] = useState(null);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
   const { user } = useAuth();
 
-  // CATEGORIAS PADRÃO COMO FALLBACK
   const defaultCategories = [
     'Alimentação', 'Transporte', 'Moradia', 'Saúde',
     'Educação', 'Lazer', 'Compras', 'Outros'
@@ -59,6 +58,7 @@ export default function ExpensesScreen({ navigation }) {
     }
   };
 
+  // PICK DA GALERIA
   const pickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
 
@@ -75,10 +75,11 @@ export default function ExpensesScreen({ navigation }) {
     });
 
     if (!result.canceled) {
-      setReceipt(result.assets[0].uri);
+      setComprovante(result.assets[0].uri);
     }
   };
 
+  // FOTOGRAFAR COMPROVANTE
   const takePhoto = async () => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
 
@@ -94,22 +95,22 @@ export default function ExpensesScreen({ navigation }) {
     });
 
     if (!result.canceled) {
-      setReceipt(result.assets[0].uri);
+      setComprovante(result.assets[0].uri);
     }
   };
 
-  //add comprovante ao storage do supabase
-  const uploadReceipt = async (uri) => {
+  // add ao storage do supabase
+  const uploadComprovante = async (uri) => {
     try {
       const response = await fetch(uri);
       const blob = await response.blob();
 
       const fileExt = uri.split('.').pop();
       const fileName = `${user.id}_${Date.now()}.${fileExt}`;
-      const filePath = `receipts/${fileName}`;
+      const filePath = `comprovantes/${fileName}`;
 
       let { error } = await supabase.storage
-        .from('receipts')
+        .from('comprovantes')
         .upload(filePath, blob, {
           contentType: blob.type,
         });
@@ -119,9 +120,8 @@ export default function ExpensesScreen({ navigation }) {
         return null;
       }
 
-      // Gera URL pública
       const { data } = supabase.storage
-        .from('receipts')
+        .from('comprovantes')
         .getPublicUrl(filePath);
 
       return data.publicUrl;
@@ -132,7 +132,7 @@ export default function ExpensesScreen({ navigation }) {
     }
   };
 
-  //envia a despesa com o comprovante
+  // salva despesa com comprovante
   const handleSubmit = async () => {
     if (!amount || !description || !category) {
       Alert.alert('Erro', 'Por favor, preencha valor, descrição e categoria');
@@ -148,10 +148,10 @@ export default function ExpensesScreen({ navigation }) {
     setLoading(true);
 
     try {
-      // add o comprovante
-      let receiptUrl = null;
-      if (receipt) {
-        receiptUrl = await uploadReceipt(receipt);
+      let comprovanteUrl = null;
+
+      if (comprovante) {
+        comprovanteUrl = await uploadComprovante(comprovante);
       }
 
       const { error } = await supabase
@@ -163,7 +163,7 @@ export default function ExpensesScreen({ navigation }) {
           description,
           category,
           date: date.toISOString().split('T')[0],
-          receipt_url: receiptUrl, // agora salva a URL real do Supabase
+          comprovante_url: comprovanteUrl,
         });
 
       if (error) throw error;
@@ -276,8 +276,8 @@ export default function ExpensesScreen({ navigation }) {
         <View style={styles.receiptSection}>
           <Text style={styles.label}>Comprovante (opcional):</Text>
 
-          {receipt && (
-            <Image source={{ uri: receipt }} style={styles.receiptImage} />
+          {comprovante && (
+            <Image source={{ uri: comprovante }} style={styles.receiptImage} />
           )}
 
           <View style={styles.receiptButtons}>
@@ -289,10 +289,10 @@ export default function ExpensesScreen({ navigation }) {
               <Text style={styles.receiptButtonText}>📷 Câmera</Text>
             </TouchableOpacity>
 
-            {receipt && (
+            {comprovante && (
               <TouchableOpacity
                 style={[styles.receiptButton, styles.removeButton]}
-                onPress={() => setReceipt(null)}
+                onPress={() => setComprovante(null)}
               >
                 <Text style={styles.receiptButtonText}>❌ Remover</Text>
               </TouchableOpacity>
