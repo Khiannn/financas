@@ -27,7 +27,7 @@ export default function ExpensesScreen({ navigation }) {
 
   // CATEGORIAS PADRÃO COMO FALLBACK
   const defaultCategories = [
-    'Alimentação', 'Transporte', 'Moradia', 'Saúde', 
+    'Alimentação', 'Transporte', 'Moradia', 'Saúde',
     'Educação', 'Lazer', 'Compras', 'Outros'
   ];
 
@@ -47,7 +47,6 @@ export default function ExpensesScreen({ navigation }) {
         console.log('Erro ao carregar categorias, usando padrão:', error);
         setCategories(defaultCategories.map(name => ({ id: name, name })));
       } else {
-        // Se não há categorias, usa as padrão
         if (data.length === 0) {
           setCategories(defaultCategories.map(name => ({ id: name, name })));
         } else {
@@ -62,7 +61,7 @@ export default function ExpensesScreen({ navigation }) {
 
   const pickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    
+
     if (status !== 'granted') {
       Alert.alert('Permissão necessária', 'Precisamos de acesso à galeria para anexar comprovantes.');
       return;
@@ -82,7 +81,7 @@ export default function ExpensesScreen({ navigation }) {
 
   const takePhoto = async () => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    
+
     if (status !== 'granted') {
       Alert.alert('Permissão necessária', 'Precisamos de acesso à câmera para tirar fotos.');
       return;
@@ -99,13 +98,47 @@ export default function ExpensesScreen({ navigation }) {
     }
   };
 
+  //add comprovante ao storage do supabase
+  const uploadReceipt = async (uri) => {
+    try {
+      const response = await fetch(uri);
+      const blob = await response.blob();
+
+      const fileExt = uri.split('.').pop();
+      const fileName = `${user.id}_${Date.now()}.${fileExt}`;
+      const filePath = `receipts/${fileName}`;
+
+      let { error } = await supabase.storage
+        .from('receipts')
+        .upload(filePath, blob, {
+          contentType: blob.type,
+        });
+
+      if (error) {
+        console.log('Erro upload:', error);
+        return null;
+      }
+
+      // Gera URL pública
+      const { data } = supabase.storage
+        .from('receipts')
+        .getPublicUrl(filePath);
+
+      return data.publicUrl;
+
+    } catch (err) {
+      console.log('Erro ao enviar imagem:', err);
+      return null;
+    }
+  };
+
+  //envia a despesa com o comprovante
   const handleSubmit = async () => {
     if (!amount || !description || !category) {
       Alert.alert('Erro', 'Por favor, preencha valor, descrição e categoria');
       return;
     }
 
-    // Validação do valor
     const amountValue = parseFloat(amount.replace(',', '.'));
     if (isNaN(amountValue) || amountValue <= 0) {
       Alert.alert('Erro', 'Por favor, insira um valor válido maior que zero');
@@ -113,7 +146,14 @@ export default function ExpensesScreen({ navigation }) {
     }
 
     setLoading(true);
+
     try {
+      // add o comprovante
+      let receiptUrl = null;
+      if (receipt) {
+        receiptUrl = await uploadReceipt(receipt);
+      }
+
       const { error } = await supabase
         .from('transactions')
         .insert({
@@ -123,26 +163,26 @@ export default function ExpensesScreen({ navigation }) {
           description,
           category,
           date: date.toISOString().split('T')[0],
-          receipt_url: receipt, // Por enquanto sem upload
+          receipt_url: receiptUrl, // agora salva a URL real do Supabase
         });
 
       if (error) throw error;
 
       Alert.alert('Sucesso', 'Despesa cadastrada com sucesso!');
       navigation.goBack();
-      
+
     } catch (error) {
       Alert.alert('Erro', 'Não foi possível cadastrar a despesa');
       console.error(error);
     }
+
     setLoading(false);
   };
 
-  // Função para formatar o valor
   const handleAmountChange = (text) => {
     const cleanedText = text.replace(/[^0-9,.]/g, '');
     const formattedText = cleanedText.replace(',', '.');
-    
+
     if (formattedText === '' || !isNaN(formattedText)) {
       setAmount(cleanedText);
     }
@@ -191,15 +231,12 @@ export default function ExpensesScreen({ navigation }) {
           />
         )}
 
-        {/* SEÇÃO DE CATEGORIAS - MELHORADA */}
+        {/* CATEGORIAS */}
         <View style={styles.categoryContainer}>
           <Text style={styles.label}>Categoria:</Text>
-          <Text style={styles.subLabel}>
-            {categories.length === 0 ? 'Carregando categorias...' : 'Selecione uma categoria:'}
-          </Text>
-          
-          <ScrollView 
-            horizontal 
+
+          <ScrollView
+            horizontal
             showsHorizontalScrollIndicator={false}
             style={styles.categoriesScroll}
           >
@@ -224,7 +261,6 @@ export default function ExpensesScreen({ navigation }) {
             ))}
           </ScrollView>
 
-          {/* Mostra a categoria selecionada */}
           {category ? (
             <Text style={styles.selectedCategory}>
               Categoria selecionada: <Text style={styles.selectedCategoryName}>{category}</Text>
@@ -236,25 +272,25 @@ export default function ExpensesScreen({ navigation }) {
           )}
         </View>
 
-        {/* SEÇÃO DE COMPROVANTE (OPCIONAL) */}
+        {/* COMPROVANTE */}
         <View style={styles.receiptSection}>
           <Text style={styles.label}>Comprovante (opcional):</Text>
-          
+
           {receipt && (
             <Image source={{ uri: receipt }} style={styles.receiptImage} />
           )}
-          
+
           <View style={styles.receiptButtons}>
             <TouchableOpacity style={styles.receiptButton} onPress={pickImage}>
               <Text style={styles.receiptButtonText}>📁 Galeria</Text>
             </TouchableOpacity>
-            
+
             <TouchableOpacity style={styles.receiptButton} onPress={takePhoto}>
               <Text style={styles.receiptButtonText}>📷 Câmera</Text>
             </TouchableOpacity>
-            
+
             {receipt && (
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={[styles.receiptButton, styles.removeButton]}
                 onPress={() => setReceipt(null)}
               >
@@ -279,23 +315,10 @@ export default function ExpensesScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f5f5f5',
-  },
-  header: {
-    backgroundColor: 'white',
-    padding: 20,
-    paddingTop: 60,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#333',
-  },
-  form: {
-    padding: 20,
-  },
+  container: { flex: 1, backgroundColor: '#f5f5f5' },
+  header: { backgroundColor: 'white', padding: 20, paddingTop: 60 },
+  title: { fontSize: 24, fontWeight: 'bold', color: '#333' },
+  form: { padding: 20 },
   input: {
     backgroundColor: 'white',
     padding: 15,
@@ -305,21 +328,8 @@ const styles = StyleSheet.create({
     borderColor: '#ddd',
     fontSize: 16,
   },
-  dateText: {
-    fontSize: 16,
-    color: '#333',
-  },
-  label: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginBottom: 5,
-    color: '#333',
-  },
-  subLabel: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 10,
-  },
+  dateText: { fontSize: 16, color: '#333' },
+  label: { fontSize: 16, fontWeight: 'bold', marginBottom: 5, color: '#333' },
   categoryContainer: {
     marginBottom: 20,
     backgroundColor: 'white',
@@ -328,10 +338,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#ddd',
   },
-  categoriesScroll: {
-    maxHeight: 60,
-    marginBottom: 10,
-  },
+  categoriesScroll: { maxHeight: 60, marginBottom: 10 },
   categoryButton: {
     backgroundColor: '#f8f9fa',
     paddingHorizontal: 15,
@@ -345,24 +352,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#007AFF',
     borderColor: '#007AFF',
   },
-  categoryText: {
-    color: '#495057',
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  categoryTextSelected: {
-    color: 'white',
-  },
-  selectedCategory: {
-    fontSize: 14,
-    color: '#666',
-    marginTop: 10,
-    textAlign: 'center',
-  },
-  selectedCategoryName: {
-    fontWeight: 'bold',
-    color: '#007AFF',
-  },
+  categoryText: { color: '#495057', fontSize: 14, fontWeight: '500' },
+  categoryTextSelected: { color: 'white' },
+  selectedCategory: { fontSize: 14, color: '#666', marginTop: 10, textAlign: 'center' },
+  selectedCategoryName: { fontWeight: 'bold', color: '#007AFF' },
   noCategorySelected: {
     fontSize: 14,
     color: '#FF3B30',
@@ -384,10 +377,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     marginBottom: 10,
   },
-  receiptButtons: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
+  receiptButtons: { flexDirection: 'row', justifyContent: 'space-between' },
   receiptButton: {
     backgroundColor: '#6c757d',
     padding: 12,
@@ -396,26 +386,14 @@ const styles = StyleSheet.create({
     marginHorizontal: 5,
     alignItems: 'center',
   },
-  removeButton: {
-    backgroundColor: '#FF3B30',
-  },
-  receiptButtonText: {
-    color: 'white',
-    fontSize: 14,
-    fontWeight: 'bold',
-  },
+  removeButton: { backgroundColor: '#FF3B30' },
+  receiptButtonText: { color: 'white', fontSize: 14, fontWeight: 'bold' },
   submitButton: {
     backgroundColor: '#FF3B30',
     padding: 15,
     borderRadius: 10,
     alignItems: 'center',
   },
-  submitButtonDisabled: {
-    backgroundColor: '#ccc',
-  },
-  submitButtonText: {
-    color: 'white',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
+  submitButtonDisabled: { backgroundColor: '#ccc' },
+  submitButtonText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
 });
